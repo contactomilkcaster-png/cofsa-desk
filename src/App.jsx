@@ -2655,11 +2655,10 @@ function CalcFiniquito() {
       : Math.round((dias_anio/365)*diasVacaciones(anios_c+1));
     const importe_vac=vac_prop*salDiario; const prima_vac=importe_vac*0.25;
     const aguinaldo=(dias_anio/365)*15*salDiario;
-    const dias_pend=dias_anio%30; const salarios_pend=dias_pend*salDiario;
     const uma2=UMA_DIARIA_2026*2; const base_ant=Math.min(salDiario,uma2);
     const prima_ant=anios_c>=15?anios_c*12*base_ant:0;
-    const total=importe_vac+prima_vac+aguinaldo+salarios_pend+prima_ant;
-    setR({anios_c,dias_anio,vac_prop,importe_vac,prima_vac,aguinaldo,salarios_pend,dias_pend,prima_ant,total,salDiario,salInput,tipoSal,fi,ff});
+    const total=importe_vac+prima_vac+aguinaldo+prima_ant;
+    setR({anios_c,dias_anio,vac_prop,importe_vac,prima_vac,aguinaldo,prima_ant,total,salDiario,salInput,tipoSal,fi,ff});
   };
 
   const descargar=async()=>{
@@ -2673,7 +2672,6 @@ function CalcFiniquito() {
       {label:`Vacaciones prop. (${r.vac_prop} dias)`,valor:r.importe_vac},
       {label:"Prima vacacional (25%)",valor:r.prima_vac},
       {label:"Aguinaldo proporcional",valor:r.aguinaldo},
-      {label:`Salarios pendientes (${r.dias_pend} dias)`,valor:r.salarios_pend},
       {tipo:"section",label:"PRIMA ANTIGUEDAD (solo 15+ anos)"},
       {label:`${r.anios_c} anos x 12 dias x base`,valor:r.prima_ant},
       {tipo:"total",label:"TOTAL FINIQUITO",valor:r.total},
@@ -2703,7 +2701,6 @@ function CalcFiniquito() {
           {l:"Vacaciones proporcionales",v:`$${fmt(r.importe_vac)}`,c:C.accent,bg:C.navyDim},
           {l:"Prima vacacional (25%)",v:`$${fmt(r.prima_vac)}`,c:C.accent,bg:C.navyDim},
           {l:"Aguinaldo proporcional",v:`$${fmt(r.aguinaldo)}`,c:C.yellow,bg:C.yellowBg},
-          {l:"Salarios pendientes",v:`$${fmt(r.salarios_pend)}`,c:C.navy,bg:C.navyDim},
           {l:"Prima antigüedad (15+ años)",v:`$${fmt(r.prima_ant)}`,c:C.muted,bg:C.panel},
           {l:"TOTAL FINIQUITO",v:`$${fmt(r.total)}`,c:C.green,bg:C.greenBg,grande:true},
         ]}/>
@@ -2713,7 +2710,6 @@ function CalcFiniquito() {
           [`Vacaciones prop. (${r.vac_prop} días)`,`$${fmt(r.importe_vac)}`],
           ["Prima vacacional (25%)",`$${fmt(r.prima_vac)}`],
           ["Aguinaldo proporcional",`$${fmt(r.aguinaldo)}`],
-          [`Salarios pendientes (${r.dias_pend} días)`,`$${fmt(r.salarios_pend)}`],
           ["Prima antigüedad (solo 15+ años)",`$${fmt(r.prima_ant)}`],
         ]}/>
       </>)}
@@ -3661,7 +3657,7 @@ const CEDULA_SECCIONES = [
   {
     titulo: "IVA por pagar",
     campos: [
-      { key:"iva_por_pagar", label:"IVA por pagar" },
+      { key:"iva_por_pagar", label:"IVA por pagar", autoFrom:"ing_tasa16" },
     ],
     sinTotal: true,
   },
@@ -3678,10 +3674,10 @@ const CEDULA_SECCIONES = [
   {
     titulo: "IVA acreditado (Egresos 16%)",
     campos: [
-      { key:"iva_acred_compras", label:"IVA Compras" },
-      { key:"iva_acred_gastos_admin", label:"IVA Gastos Admin." },
-      { key:"iva_acred_gastos_financieros", label:"IVA Gastos Financieros" },
-      { key:"iva_acred_gastos_operacion", label:"IVA Gastos Operación" },
+      { key:"iva_acred_compras",            label:"IVA Compras",          autoFrom:"egr16_compras" },
+      { key:"iva_acred_gastos_admin",        label:"IVA Gastos Admin.",    autoFrom:"egr16_gastos_admin" },
+      { key:"iva_acred_gastos_financieros",  label:"IVA Gastos Financieros", autoFrom:"egr16_gastos_financieros" },
+      { key:"iva_acred_gastos_operacion",    label:"IVA Gastos Operación", autoFrom:"egr16_gastos_operacion" },
     ],
     totalLabel: "Totales",
   },
@@ -3712,10 +3708,10 @@ const CEDULA_SECCIONES = [
   {
     titulo: "IVA acreditado (Activos Fijos)",
     campos: [
-      { key:"act_iva_equipo_transporte", label:"IVA Equipo Transporte" },
-      { key:"act_iva_equipo_computo", label:"IVA Equipo Cómputo" },
-      { key:"act_iva_edificios", label:"IVA Edificios" },
-      { key:"act_iva_maquinaria_equipo", label:"IVA Maquinaria y Equipo" },
+      { key:"act_iva_equipo_transporte", label:"IVA Equipo Transporte", autoFrom:"act_equipo_transporte" },
+      { key:"act_iva_equipo_computo",    label:"IVA Equipo Cómputo",    autoFrom:"act_equipo_computo" },
+      { key:"act_iva_edificios",         label:"IVA Edificios",          autoFrom:"act_edificios" },
+      { key:"act_iva_maquinaria_equipo", label:"IVA Maquinaria y Equipo", autoFrom:"act_maquinaria_equipo" },
     ],
     totalLabel: "Totales",
   },
@@ -3867,13 +3863,59 @@ async function generarPDFCedula({ cliente, mes, anio, datos, esAnual, todasCedul
 function CamposSeccionCedula({ seccion, form, setForm }) {
   const fmt = n => (parseFloat(n)||0).toLocaleString("es-MX",{minimumFractionDigits:2,maximumFractionDigits:2});
   const total = sumaSeccion(form, seccion.campos);
+
+  // Auto-calcular campos IVA al cambiar su campo fuente
+  const handleChange = (campo, value) => {
+    const updates = { [campo.key]: value };
+    // Si este campo es fuente de algún campo IVA en otras secciones, actualizar ese campo
+    CEDULA_SECCIONES.forEach(s => s.campos.forEach(c => {
+      if (c.autoFrom === campo.key) {
+        updates[c.key] = value === "" ? "" : String(Math.round((parseFloat(value)||0) * 0.16 * 100) / 100);
+      }
+    }));
+    setForm(p => ({ ...p, ...updates }));
+  };
+
   return (
     <Card style={{ marginBottom:14 }}>
       <div style={{ color:C.navy, fontWeight:700, fontSize:13, marginBottom:10 }}>{seccion.titulo}</div>
       <div style={{ display:"grid", gridTemplateColumns:"1fr 1fr", gap:10 }}>
-        {seccion.campos.map(c=>(
-          <Input key={c.key} label={c.label} type="number" value={form[c.key]} onChange={e=>setForm(p=>({...p,[c.key]:e.target.value}))} placeholder="0.00" style={{ marginBottom:0 }} />
-        ))}
+        {seccion.campos.map(c => {
+          const esAutoCalc = !!c.autoFrom;
+          const autoVal = esAutoCalc
+            ? String(Math.round((parseFloat(form[c.autoFrom])||0) * 0.16 * 100) / 100)
+            : null;
+          // Valor mostrado: si es auto, muestra el calculado (pero permite override manual)
+          return (
+            <div key={c.key} style={{ marginBottom:0 }}>
+              <div style={{ color:C.muted, fontSize:11, marginBottom:5, fontWeight:600, textTransform:"uppercase", letterSpacing:"0.06em", display:"flex", alignItems:"center", gap:6 }}>
+                {c.label}
+                {esAutoCalc && (
+                  <span style={{ background:C.navyDim, color:C.navy, borderRadius:5, padding:"1px 7px", fontSize:9, fontWeight:700 }}>AUTO 16%</span>
+                )}
+              </div>
+              <input
+                type="number"
+                value={form[c.key]}
+                onChange={e => {
+                  if (esAutoCalc) {
+                    // Campo auto pero editable manualmente
+                    setForm(p => ({ ...p, [c.key]: e.target.value }));
+                  } else {
+                    handleChange(c, e.target.value);
+                  }
+                }}
+                placeholder={esAutoCalc ? `Auto: ${fmt(parseFloat(autoVal)||0)}` : "0.00"}
+                style={{
+                  width:"100%", background: esAutoCalc ? "#F0F4FF" : C.panel,
+                  border:`1.5px solid ${esAutoCalc ? C.accent+"66" : C.border}`,
+                  borderRadius:9, padding:"10px 14px", color:C.text, fontSize:14,
+                  outline:"none", fontFamily:"inherit", boxSizing:"border-box",
+                }}
+              />
+            </div>
+          );
+        })}
       </div>
       {!seccion.sinTotal && (
         <div style={{ marginTop:10, background:C.navyDim, borderRadius:8, padding:"8px 12px", textAlign:"right" }}>
@@ -5912,9 +5954,7 @@ export default function App() {
 
   useEffect(()=>{
     if (!user) return;
-    supabase.from("impuestos").select("*").then(({data})=>setTaxes(data||[]));
     supabase.from("tareas").select("*").then(({data})=>setTasks(data||[]));
-    ejecutarAutomatizacionMensual().catch(e=>console.error("Error en automatización:", e));
   },[user]);
 
   // Navigate from Clientes to a module with pre-applied filters
