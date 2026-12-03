@@ -3716,7 +3716,7 @@ const CEDULA_SECCIONES = [
   {
     titulo: "Retenciones de ISR",
     campos: [
-      { key:"ret_isr_honorarios", label:"Honorarios / Servicios profesionales (10%)" },
+      { key:"ret_isr_honorarios", label:"Honorarios (10%)" },
       { key:"ret_isr_arrendamiento", label:"Arrendamiento (10%)" },
       { key:"ret_isr_sueldos", label:"Sueldos y salarios" },
       { key:"ret_isr_asimilados", label:"Asimilados a salarios" },
@@ -3734,13 +3734,13 @@ const CEDULA_SECCIONES = [
     titulo: "Retenciones de IVA",
     campos: [
       { key:"ret_iva_honorarios", label:"Honorarios - 2/3 partes (10.6667%)" },
-      { key:"ret_iva_arrendamiento", label:"Arrendamiento a personas físicas - 2/3 partes" },
-      { key:"ret_iva_fletes", label:"Autotransporte / Fletes (4%)" },
-      { key:"ret_iva_subcontratacion", label:"Subcontratación / Servicios especializados (6%)" },
+      { key:"ret_iva_arrendamiento", label:"Arrendamiento PF - 2/3 partes" },
+      { key:"ret_iva_fletes", label:"Fletes / Autotransporte (4%)" },
+      { key:"ret_iva_subcontratacion", label:"Subcontratación (6%)" },
       { key:"ret_iva_comisionistas", label:"Comisionistas / Mediación" },
       { key:"ret_iva_resico", label:"RESICO personas morales (2/3 partes)" },
       { key:"ret_iva_plataformas", label:"Plataformas tecnológicas" },
-      { key:"ret_iva_enajenacion", label:"Enajenación de desperdicios / Otros bienes" },
+      { key:"ret_iva_enajenacion", label:"Enajenación de desperdicios" },
       { key:"ret_iva_extranjero", label:"Pagos al extranjero" },
       { key:"ret_iva", label:"Otras retenciones de IVA" },
     ],
@@ -3825,12 +3825,22 @@ async function generarPDFCedula({ cliente, mes, anio, datos, esAnual, todasCedul
     // Distribución: izquierda = Ingresos, IVA por pagar, Egresos16, IVA acred16, EgresosActivos+IVA
     // derecha = Egresos0%, Retenidos
     const izquierda = [CEDULA_SECCIONES[0], CEDULA_SECCIONES[1], CEDULA_SECCIONES[2], CEDULA_SECCIONES[3], CEDULA_SECCIONES[5], CEDULA_SECCIONES[6]];
-    const derecha = [CEDULA_SECCIONES[4], CEDULA_SECCIONES[7], CEDULA_SECCIONES[8], CEDULA_SECCIONES[9]];
+    const derecha = [CEDULA_SECCIONES[4]];
 
     izquierda.forEach(s=>{ if (yLeft>250){doc.addPage();yLeft=16;} yLeft = pintarSeccion(xLeft, yLeft, s); });
     derecha.forEach(s=>{ if (yRight>250){doc.addPage();yRight=16;} yRight = pintarSeccion(xRight, yRight, s); });
 
     y = Math.max(yLeft, yRight) + 4;
+
+    // Retenciones desglosadas: ISR a la izquierda; IVA e IMSS/Infonavit a la derecha (en hoja nueva si no caben)
+    const altoSec = (s) => 6 + s.campos.length*5.5 + (s.sinTotal?0:6) + 4;
+    const altoIzq = altoSec(CEDULA_SECCIONES[7]);
+    const altoDer = altoSec(CEDULA_SECCIONES[8]) + altoSec(CEDULA_SECCIONES[9]);
+    if (y + Math.max(altoIzq, altoDer) > 270) { doc.addPage(); y = 16; }
+    let yRetIzq = pintarSeccion(xLeft, y, CEDULA_SECCIONES[7]);
+    let yRetDer = pintarSeccion(xRight, y, CEDULA_SECCIONES[8]);
+    yRetDer = pintarSeccion(xRight, yRetDer, CEDULA_SECCIONES[9]);
+    y = Math.max(yRetIzq, yRetDer) + 4;
   } else {
     // ── Vista anual: tabla con 12 meses en columnas, como el Excel ──
     const colLabelW = 52;
