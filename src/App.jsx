@@ -629,15 +629,9 @@ function TareasModule({ user, initialClient = "" }) {
 
   const move = async (id, status) => {
     await supabase.from("tareas").update({status}).eq("id",id);
-    if (status === "done") {
+    // Tareas 100% manuales: ya no se generan Órdenes de Trabajo ni tareas encadenadas automáticamente.
+    if (false) {
       const tarea = tasks.find(t=>t.id===id);
-
-      // Cualquier tarea proveniente de un proceso automatizado genera su Orden de Trabajo al completarse
-      if (tarea?.proceso && PROCESO_A_OT[tarea.proceso]) {
-        await crearOrdenTrabajoDesdeTask(tarea);
-      }
-
-      // Si se completa "papeles de trabajo" de un cliente, disparar DIOT para Jessiel
       if (tarea?.proceso === "papeles_trabajo_mensual" && tarea.client) {
         const yaExiste = tasks.some(t => t.proceso === "diot_automatica" && t.client === tarea.client &&
           new Date(t.created_at).getMonth() === new Date().getMonth() && new Date(t.created_at).getFullYear() === new Date().getFullYear());
@@ -1102,6 +1096,8 @@ function ExpedienteCliente({ client, onBack, user }) {
   ];
 
   const crearTareasVencimiento = async (formData) => {
+    return; // Tareas manuales: la alerta visual de vencimiento se conserva, pero ya no se crean tareas.
+    // eslint-disable-next-line no-unreachable
     const hoy = new Date();
     for (const cfg of VENCIMIENTOS_CONFIG) {
       const fechaStr = formData[cfg.campo];
@@ -1511,6 +1507,8 @@ function ClientesModule({ onNavigate, user }) {
   };
 
   const crearTareasVencimientoNew = async (clienteNombre, formData) => {
+    return; // Tareas manuales: ya no se crean tareas automáticas.
+    // eslint-disable-next-line no-unreachable
     const hoy = new Date();
     for (const cfg of VENCIMIENTOS_CONFIG) {
       const fechaStr = formData[cfg.campo];
@@ -3716,14 +3714,45 @@ const CEDULA_SECCIONES = [
     totalLabel: "Totales",
   },
   {
-    titulo: "Impuestos Retenidos",
+    titulo: "Retenciones de ISR",
     campos: [
-      { key:"ret_isr", label:"ISR Retenido" },
-      { key:"ret_iva", label:"IVA Retenido" },
+      { key:"ret_isr_honorarios", label:"Honorarios / Servicios profesionales (10%)" },
+      { key:"ret_isr_arrendamiento", label:"Arrendamiento (10%)" },
+      { key:"ret_isr_sueldos", label:"Sueldos y salarios" },
+      { key:"ret_isr_asimilados", label:"Asimilados a salarios" },
+      { key:"ret_isr_dividendos", label:"Dividendos (10%)" },
+      { key:"ret_isr_intereses", label:"Intereses" },
+      { key:"ret_isr_resico", label:"RESICO personas morales (1.25%)" },
+      { key:"ret_isr_plataformas", label:"Plataformas tecnológicas" },
+      { key:"ret_isr_enajenacion", label:"Enajenación de bienes" },
+      { key:"ret_isr_extranjero", label:"Pagos al extranjero" },
+      { key:"ret_isr", label:"Otras retenciones de ISR" },
+    ],
+    totalLabel: "Total ISR retenido",
+  },
+  {
+    titulo: "Retenciones de IVA",
+    campos: [
+      { key:"ret_iva_honorarios", label:"Honorarios - 2/3 partes (10.6667%)" },
+      { key:"ret_iva_arrendamiento", label:"Arrendamiento a personas físicas - 2/3 partes" },
+      { key:"ret_iva_fletes", label:"Autotransporte / Fletes (4%)" },
+      { key:"ret_iva_subcontratacion", label:"Subcontratación / Servicios especializados (6%)" },
+      { key:"ret_iva_comisionistas", label:"Comisionistas / Mediación" },
+      { key:"ret_iva_resico", label:"RESICO personas morales (2/3 partes)" },
+      { key:"ret_iva_plataformas", label:"Plataformas tecnológicas" },
+      { key:"ret_iva_enajenacion", label:"Enajenación de desperdicios / Otros bienes" },
+      { key:"ret_iva_extranjero", label:"Pagos al extranjero" },
+      { key:"ret_iva", label:"Otras retenciones de IVA" },
+    ],
+    totalLabel: "Total IVA retenido",
+  },
+  {
+    titulo: "Retenciones IMSS e Infonavit",
+    campos: [
       { key:"ret_imss", label:"IMSS Retenido" },
       { key:"ret_infonavit", label:"Infonavit Retenido" },
     ],
-    totalLabel: "Totales",
+    totalLabel: "Total",
   },
 ];
 
@@ -3796,7 +3825,7 @@ async function generarPDFCedula({ cliente, mes, anio, datos, esAnual, todasCedul
     // Distribución: izquierda = Ingresos, IVA por pagar, Egresos16, IVA acred16, EgresosActivos+IVA
     // derecha = Egresos0%, Retenidos
     const izquierda = [CEDULA_SECCIONES[0], CEDULA_SECCIONES[1], CEDULA_SECCIONES[2], CEDULA_SECCIONES[3], CEDULA_SECCIONES[5], CEDULA_SECCIONES[6]];
-    const derecha = [CEDULA_SECCIONES[4], CEDULA_SECCIONES[7]];
+    const derecha = [CEDULA_SECCIONES[4], CEDULA_SECCIONES[7], CEDULA_SECCIONES[8], CEDULA_SECCIONES[9]];
 
     izquierda.forEach(s=>{ if (yLeft>250){doc.addPage();yLeft=16;} yLeft = pintarSeccion(xLeft, yLeft, s); });
     derecha.forEach(s=>{ if (yRight>250){doc.addPage();yRight=16;} yRight = pintarSeccion(xRight, yRight, s); });
@@ -4001,19 +4030,7 @@ function CedulaImpuestosModule({ user }) {
     setSaving(false);
     if (error) { showNotif("Error al guardar: " + error.message); return; }
 
-    if (estatus === "finalizada" && !editId) {
-      const perfilEdgar = (await supabase.from("perfiles").select("id").eq("email", EMAIL_EDGAR).maybeSingle()).data;
-      await supabase.from("tareas").insert([{
-        title: `Presentación de declaración — ${cliente?.name}`,
-        description: `Presentar ante el SAT la declaración de ${cliente?.name} correspondiente a ${CEDULA_MESES_LARGO[mes-1]} ${anio}. Generada automáticamente al finalizar la cédula de impuestos.`,
-        assigned_to: perfilEdgar?.id || null,
-        client: cliente?.name, priority:"alta", status:"todo",
-        proceso: "presentacion_declaracion_automatica",
-      }]);
-      showNotif(`Cédula finalizada — Tarea de presentación creada para Edgar`);
-    } else {
-      showNotif(editId ? "Cédula actualizada" : "Cédula guardada como borrador");
-    }
+    showNotif(editId ? "Cédula actualizada" : (estatus === "finalizada" ? "Cédula finalizada" : "Cédula guardada como borrador"));
     resetForm();
     setVista("historial");
     load();
